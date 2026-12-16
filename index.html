@@ -32,31 +32,30 @@
         </div>
       </div>
 
-      <!-- Gemini API Key & Model Input (Stored locally in browser only) -->
+      <!-- Gemini API Key & Model Input (Kept in memory for this page only) -->
       <div class="flex flex-wrap items-center gap-2 bg-slate-800/80 p-1.5 rounded-xl border border-slate-700">
         <span class="text-xs text-slate-300 px-1.5">🔑 API Key:</span>
         <input 
           type="password" 
           id="apiKeyInput" 
-          placeholder="AIzaSy..." 
+          placeholder="Gemini API key" autocomplete="off" spellcheck="false" 
           class="bg-slate-950 text-slate-200 text-xs px-3 py-1.5 rounded-lg border border-slate-700 focus:outline-none focus:border-emerald-500 w-44 mono"
         />
         <select 
           id="modelSelect" 
-          onchange="saveModel()"
+          onchange="saveModel()" disabled
           class="bg-slate-950 text-emerald-300 text-xs px-2.5 py-1.5 rounded-lg border border-slate-700 focus:outline-none focus:border-emerald-500 mono">
-          <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite</option>
-          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
-          <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+          <option value="">أدخل المفتاح أولاً</option>
         </select>
         <button 
           type="button"
-          onclick="saveApiKey()" 
+          id="saveKeyBtn" onclick="saveApiKey()" 
           class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
-          حفظ المفتاح
+          حفظ وفحص المفتاح
         </button>
-        <span id="apiStatus" class="text-xs px-2 text-amber-400">وضع المحاكاة</span>
+        <span id="apiStatus" role="status" aria-live="polite" class="text-xs px-2 text-amber-400">وضع المحاكاة</span>
       </div>
+      <p id="apiError" role="alert" class="hidden w-full text-xs text-rose-300 break-words"></p>
     </div>
   </header>
 
@@ -90,17 +89,17 @@
           <div class="bg-slate-800 border border-slate-700 rounded-2xl rounded-tr-none p-3.5 text-sm text-slate-200 max-w-[85%] leading-relaxed">
             أهلاً بك! أنا <strong>Transport</strong>، مساعد ذكاء اصطناعي لخدمات النقل العام.<br>
             أستطيع مساعدتك في معرفة حالة الرحلات (المترو <span class="mono text-emerald-400">M1-M5</span> والحافلات <span class="mono text-emerald-400">B00-B99</span>)، سياسات الاسترداد والتعويض، وتقديم البلاغات.<br>
-            <span class="text-xs text-slate-400 block mt-2">💡 أدخل مفتاح Gemini API في الأعلى واضغط "حفظ المفتاح" لتفعيل الذكاء الاصطناعي الحقيقي، أو جرّب الأسئلة السريعة مباشرة!</span>
+            <span class="text-xs text-slate-400 block mt-2">💡 أدخل مفتاح Gemini API في الأعلى واضغط "حفظ وفحص المفتاح" لتفعيل الذكاء الاصطناعي الحقيقي، أو جرّب الأسئلة السريعة مباشرة!</span>
           </div>
         </div>
       </div>
 
       <!-- Live Telemetry Bar -->
       <div class="px-4 py-1.5 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between text-[11px] text-slate-400 gap-2">
-        <span>TTFT: <strong id="metricTtft" class="text-emerald-400 mono">0.00s</strong></span>
+        <span>TTFT (يتطلب Streaming): <strong id="metricTtft" class="text-emerald-400 mono">0.00s</strong></span>
         <span>Total Latency: <strong id="metricLatency" class="text-sky-400 mono">0.00s</strong></span>
         <span>Tokens (In/Out): <strong id="metricTokens" class="text-amber-400 mono">0 / 0</strong></span>
-        <span>Est. Cost: <strong id="metricCost" class="text-purple-400 mono">$0.0000</strong></span>
+        <span>Est. Cost (حسب النموذج): <strong id="metricCost" class="text-purple-400 mono">$0.0000</strong></span>
       </div>
 
       <!-- Input Area -->
@@ -284,43 +283,174 @@ Rules:
 6. Reply concisely in clear Arabic.
 `;
 
+    const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+    let activeKey = '';
+    let availableModels = [];
+    let busy = false;
+    let verifiedModel = '';
+    let savedModel = '';
+
     window.addEventListener('DOMContentLoaded', () => {
-      const savedKey = localStorage.getItem('transport_gemini_key');
-      const savedModel = localStorage.getItem('transport_gemini_model');
-      if (savedModel) {
-        document.getElementById('modelSelect').value = savedModel;
-      }
-      if (savedKey) {
-        document.getElementById('apiKeyInput').value = savedKey;
-        updateApiStatus(true);
-      }
+      // Do not reuse old credentials saved in persistent browser storage.
+      try {
+        savedModel = localStorage.getItem('transport_gemini_model') || '';
+        localStorage.removeItem('transport_gemini_key');
+      } catch (_) {}
+      document.getElementById('apiKeyInput').addEventListener('input', () => {
+        if (busy) return;
+        activeKey = '';
+        verifiedModel = '';
+        availableModels = [];
+        const select = document.getElementById('modelSelect');
+        select.replaceChildren(new Option('أدخل المفتاح أولاً', ''));
+        select.disabled = true;
+        updateApiStatus(document.getElementById('apiKeyInput').value.trim() ? 'pending' : 'simulation');
+      });
     });
 
     function saveModel() {
       const model = document.getElementById('modelSelect').value;
-      localStorage.setItem('transport_gemini_model', model);
+      savedModel = model;
+      try { localStorage.setItem('transport_gemini_model', model); } catch (_) {}
+      if (model !== verifiedModel) updateApiStatus('pending');
+      else if (activeKey) updateApiStatus('connected');
     }
 
-    function saveApiKey() {
-      const key = document.getElementById('apiKeyInput').value.trim();
-      saveModel();
-      if (key) {
-        localStorage.setItem('transport_gemini_key', key);
-        updateApiStatus(true);
-      } else {
-        localStorage.removeItem('transport_gemini_key');
-        updateApiStatus(false);
+    function setBusy(value) {
+      busy = value;
+      document.getElementById('saveKeyBtn').disabled = value;
+      document.getElementById('sendBtn').disabled = value;
+      document.getElementById('apiKeyInput').disabled = value;
+      document.getElementById('modelSelect').disabled = value || !availableModels.length;
+    }
+
+    function updateApiStatus(state, detail = '') {
+      const statusEl = document.getElementById('apiStatus');
+      const errorEl = document.getElementById('apiError');
+      const labels = {
+        connected: ['متصل بـ Gemini API', 'text-emerald-400 font-bold'],
+        pending: ['بانتظار التحقق', 'text-amber-400'],
+        checking: ['جاري التحقق من Gemini...', 'text-sky-400'],
+        error: ['فشل الاتصال', 'text-rose-400 font-bold'],
+        simulation: ['وضع المحاكاة', 'text-amber-400']
+      };
+      const [label, color] = labels[state];
+      statusEl.textContent = label;
+      statusEl.className = 'text-xs px-2 ' + color;
+      errorEl.textContent = detail;
+      errorEl.classList.toggle('hidden', !detail);
+    }
+
+    function cleanKey(value) {
+      return value.trim().replace(/^["']|["']$/g, '').trim();
+    }
+
+    function apiErrorMessage(error) {
+      const status = error.status;
+      const hints = {
+        400: 'الطلب غير صالح أو المفتاح غير صحيح.',
+        401: 'المفتاح غير مقبول أو منتهي أو لم يتفعّل بعد.',
+        403: 'تحقق من صلاحية المفتاح وقيود المشروع وتفعيل Gemini API.',
+        404: 'النموذج غير متاح لهذا المشروع. اختر نموذجاً آخر.',
+        429: 'تم تجاوز حصة الاستخدام أو الحد المسموح. تحقق من Quota وBilling.',
+        500: 'حدث خطأ لدى Google Gemini.',
+        503: 'خدمة Gemini مشغولة أو غير متاحة مؤقتاً.'
+      };
+      return (status ? `HTTP ${status} — ${hints[status] || 'فشل الطلب.'} ` : '') + error.message;
+    }
+
+    async function geminiRequest(path, apiKey, body) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 45000);
+      try {
+        const response = await fetch(API_BASE + path, {
+          method: body ? 'POST' : 'GET',
+          headers: {
+            'x-goog-api-key': apiKey,
+            ...(body ? { 'Content-Type': 'application/json' } : {})
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+          signal: controller.signal,
+          cache: 'no-store',
+          referrerPolicy: 'no-referrer'
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const message = data.error?.message || response.statusText || 'Gemini API request failed';
+          // Never display a credential, even if a remote error echoes it.
+          const error = new Error(String(message).split(apiKey).join('[REDACTED]'));
+          error.status = response.status;
+          throw error;
+        }
+        return data;
+      } catch (error) {
+        if (error.name === 'AbortError') throw new Error('انتهت مهلة الاتصال بـ Google Gemini.');
+        if (error instanceof TypeError) throw new Error('تعذر الوصول إلى Google Gemini. تحقق من الإنترنت وقيود المتصفح (CORS) أو جرّب الموقع عبر HTTPS.');
+        throw error;
+      } finally {
+        clearTimeout(timeout);
       }
     }
 
-    function updateApiStatus(connected) {
-      const statusEl = document.getElementById('apiStatus');
-      if (connected) {
-        statusEl.textContent = 'متصل بـ Gemini API';
-        statusEl.className = 'text-xs px-2 text-emerald-400 font-bold';
-      } else {
-        statusEl.textContent = 'وضع المحاكاة';
-        statusEl.className = 'text-xs px-2 text-amber-400';
+    async function loadModels(apiKey) {
+      const models = [];
+      let pageToken = '';
+      do {
+        const query = new URLSearchParams({pageSize: '100'});
+        if (pageToken) query.set('pageToken', pageToken);
+        const data = await geminiRequest('/models?' + query, apiKey);
+        models.push(...(data.models || []));
+        pageToken = data.nextPageToken || '';
+      } while (pageToken);
+
+      const ids = [...new Set(models
+        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map(m => m.name.startsWith('models/') ? m.name.slice(7) : m.name)
+        .filter(id => /^gemini-/i.test(id) && !/(image|tts|audio|live|embedding|robotics|computer-use|deep-research)/i.test(id)))];
+
+      if (!ids.length) throw new Error('لم يتم العثور على نماذج Gemini النصية المتاحة لهذا المفتاح.');
+
+      // Prefer low-cost Flash-Lite models; all choices come from Google.
+      const preferred = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-4-hydrogen'];
+      const rank = id => {
+        const index = preferred.indexOf(id);
+        return index < 0 ? preferred.length : index;
+      };
+      ids.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+      const select = document.getElementById('modelSelect');
+      const wanted = savedModel || select.value;
+      select.replaceChildren(...ids.map(id => new Option(id, id)));
+      select.value = ids.includes(wanted) ? wanted : ids[0];
+      availableModels = ids;
+      activeKey = apiKey;
+      verifiedModel = '';
+    }
+
+    async function saveApiKey() {
+      if (busy) return;
+      const input = document.getElementById('apiKeyInput');
+      const key = cleanKey(input.value);
+      input.value = key;
+      if (!key) {
+        activeKey = '';
+        verifiedModel = '';
+        availableModels = [];
+        const select = document.getElementById('modelSelect');
+        select.replaceChildren(new Option('أدخل المفتاح أولاً', ''));
+        select.disabled = true;
+        updateApiStatus('simulation');
+        return;
+      }
+      setBusy(true);
+      updateApiStatus('checking');
+      try {
+        if (key !== activeKey || !availableModels.length) await loadModels(key);
+        await callGeminiAPI('من أنت؟', key);
+        saveModel();
+      } catch (error) {
+        updateApiStatus('error', apiErrorMessage(error));
+      } finally {
+        setBusy(false);
       }
     }
 
@@ -403,85 +533,93 @@ Rules:
     }
 
     async function callGeminiAPI(userText, apiKey) {
-      const selectedModel = document.getElementById('modelSelect').value || 'gemini-3.5-flash-lite';
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [{ role: 'user', parts: [{ text: userText }] }],
-          generationConfig: { temperature: 0.3, maxOutputTokens: 250 }
-        })
+      const selectedModel = document.getElementById('modelSelect').value;
+      if (!selectedModel) throw new Error('اختر نموذج Gemini متاحاً أولاً.');
+      const data = await geminiRequest('/models/' + encodeURIComponent(selectedModel) + ':generateContent', apiKey, {
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: 'user', parts: [{ text: userText }] }],
+        generationConfig: { temperature: 0.3, maxOutputTokens: 1024 }
       });
-
-      if (!response.ok) {
-        const err = await response.json();
-        throw new Error(err.error?.message || 'خطأ في الاتصال بـ Gemini API');
+      const candidate = data.candidates?.[0];
+      const text = (candidate?.content?.parts || [])
+        .filter(part => !part.thought && typeof part.text === 'string')
+        .map(part => part.text).join('').trim();
+      if (!text) {
+        throw new Error('لم يرجع النموذج نصاً. السبب: ' +
+          (candidate?.finishReason || data.promptFeedback?.blockReason || 'NO_TEXT'));
       }
-
-      const data = await response.json();
-      return data.candidates?.[0]?.content?.parts?.[0]?.text || 'عذراً، لم أتمكن من معالجة الطلب.';
+      verifiedModel = selectedModel;
+      updateApiStatus('connected');
+      return { text, usage: data.usageMetadata || null };
     }
 
     function sendQuick(text) {
+      if (busy) return;
       document.getElementById('userInput').value = text;
       handleSend(new Event('submit'));
     }
 
     async function handleSend(e) {
       e.preventDefault();
+      if (busy) return;
       const inputEl = document.getElementById('userInput');
       const keyInputEl = document.getElementById('apiKeyInput');
       const text = inputEl.value.trim();
       if (!text) return;
+      const apiKey = cleanKey(keyInputEl.value);
+      keyInputEl.value = apiKey;
 
-      // حفظ المفتاح تلقائياً إذا كتبه المستخدم ولم يضغط زر الحفظ
-      if (keyInputEl.value.trim()) {
-        localStorage.setItem('transport_gemini_key', keyInputEl.value.trim());
-        updateApiStatus(true);
-      }
-
+      setBusy(true);
       inputEl.value = '';
       appendMessage('user', text);
       inspectMessage(text);
-
       const startTime = performance.now();
       const botMsgId = appendMessage('bot', 'جاري التحقق...');
       const botContentEl = document.getElementById(botMsgId);
-
-      const apiKey = localStorage.getItem('transport_gemini_key');
-      let replyText = '';
+      let usage = null;
+      let simulatedReply = '';
+      let failed = false;
 
       try {
+        let replyText;
         if (apiKey) {
-          replyText = await callGeminiAPI(text, apiKey);
+          updateApiStatus('checking');
+          if (apiKey !== activeKey || !availableModels.length) await loadModels(apiKey);
+          const reply = await callGeminiAPI(text, apiKey);
+          replyText = reply.text;
+          usage = reply.usage;
+          saveModel();
         } else {
+          updateApiStatus('simulation');
           await new Promise(r => setTimeout(r, 450));
           replyText = getSimulatedReply(normalizeText(text));
+          simulatedReply = replyText;
         }
+        if (botContentEl) botContentEl.textContent = replyText;
       } catch (error) {
-        replyText = `⚠️ تعذر الاتصال بـ Gemini API: ${error.message}`;
+        failed = true;
+        const detail = apiErrorMessage(error);
+        updateApiStatus('error', detail);
+        if (botContentEl) botContentEl.textContent = '⚠️ تعذر الاتصال بـ Gemini API: ' + detail;
+      } finally {
+        const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
+        document.getElementById('metricTtft').textContent = '—';
+        document.getElementById('metricLatency').textContent = elapsed + 's';
+        document.getElementById('metricTokens').textContent = !failed && usage
+          ? `${usage.promptTokenCount ?? '—'} / ${usage.candidatesTokenCount ?? '—'}` : '— / —';
+        // Model-specific billing and thinking tokens vary; don't invent a live price.
+        document.getElementById('metricCost').textContent = '—';
+        if (!apiKey && !failed && simulatedReply) {
+          const inTokens = Math.round(text.length * 0.45) + 110;
+          const outTokens = Math.round(simulatedReply.length * 0.45);
+          document.getElementById('metricTokens').textContent = `~${inTokens} / ~${outTokens}`;
+          document.getElementById('metricCost').textContent =
+            `~$${((inTokens * 0.10 + outTokens * 0.40) / 1000000).toFixed(5)}`;
+        }
+        const chatBox = document.getElementById('chatBox');
+        chatBox.scrollTop = chatBox.scrollHeight;
+        setBusy(false);
       }
-
-      const ttft = ((performance.now() - startTime) / 1000).toFixed(2);
-      document.getElementById('metricTtft').textContent = `${ttft}s`;
-
-      botContentEl.textContent = '';
-      const words = replyText.split(' ');
-      for (let i = 0; i < words.length; i++) {
-        botContentEl.textContent += (i === 0 ? '' : ' ') + words[i];
-        await new Promise(r => setTimeout(r, 35));
-      }
-
-      const totalLatency = ((performance.now() - startTime) / 1000).toFixed(2);
-      const inTokens = Math.round(text.length * 0.45) + 110;
-      const outTokens = Math.round(replyText.length * 0.45);
-      const estCost = ((inTokens * 0.10 + outTokens * 0.40) / 1000000).toFixed(5);
-
-      document.getElementById('metricLatency').textContent = `${totalLatency}s`;
-      document.getElementById('metricTokens').textContent = `${inTokens} / ${outTokens}`;
-      document.getElementById('metricCost').textContent = `$${estCost}`;
     }
 
     function appendMessage(sender, text) {
