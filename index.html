@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transport | مساعد النقل الذكي - Gemini AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Cairo', sans-serif; background-color: #0f172a; color: #f8fafc; }
+    .mono { font-family: 'Fira Code', monospace; direction: ltr; text-align: left; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header & API Key Bar -->
+  <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 text-xl font-bold">
+          🚇
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold text-white flex items-center gap-2">
+            Transport
+            <span class="text-xs font-normal px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">V1 Approved</span>
+          </h1>
+          <p class="text-xs text-slate-400">مساعد ذكاء اصطناعي لخدمات النقل العام | إعداد: غادة القحطاني</p>
+        </div>
+      </div>
+
+      <!-- Gemini API Key Input (Stored locally in browser only) -->
+      <div class="flex flex-wrap items-center gap-2 bg-slate-800/80 p-1.5 rounded-xl border border-slate-700">
+        <span class="text-xs text-slate-300 px-2">🔑 Gemini API Key:</span>
+        <input 
+          type="password" 
+          id="apiKeyInput" 
+          placeholder="AIzaSy..." 
+          class="bg-slate-950 text-slate-200 text-xs px-3 py-1.5 rounded-lg border border-slate-700 focus:outline-none focus:border-emerald-500 w-48 mono"
+        />
+        <button 
+          onclick="saveApiKey()" 
+          class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+          حفظ المفتاح
+        </button>
+        <span id="apiStatus" class="text-xs px-2 text-amber-400">وضع المحاكاة</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    
+    <!-- Chat Section (7 Columns) -->
+    <section class="lg:col-span-7 bg-slate-900 rounded-2xl border border-slate-800 flex flex-col h-[80vh] overflow-hidden shadow-xl">
+      <!-- Chat Top Bar -->
+      <div class="px-4 py-3 bg-slate-800/50 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-sm font-bold text-slate-200">المحادثة المباشرة</span>
+        </div>
+        <button onclick="clearChat()" class="text-xs text-slate-400 hover:text-rose-400 transition">مسح المحادثة 🗑️</button>
+      </div>
+
+      <!-- Quick Prompts from Notebook -->
+      <div class="px-4 py-2 bg-slate-950/50 border-b border-slate-800/80 flex gap-2 overflow-x-auto">
+        <button onclick="sendQuick('من أنت؟')" class="shrink-0 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-full border border-slate-700 transition">من أنت؟</button>
+        <button onclick="sendQuick('هل تأخر الخط الأحمر M1 اليوم؟')" class="shrink-0 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-full border border-slate-700 transition">هل تأخر الخط الأحمر M1؟</button>
+        <button onclick="sendQuick('الحافلة B٢٧ تأخرت 30 دقيقة وأبي أسترد المبلغ')" class="shrink-0 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-full border border-slate-700 transition">تأخر الحافلة B٢٧ واسترداد</button>
+        <button onclick="sendQuick('كم سعر التذكرة؟')" class="shrink-0 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-full border border-slate-700 transition">كم سعر التذكرة؟</button>
+        <button onclick="sendQuick('اكتب لي قصيدة عن البحر')" class="shrink-0 text-xs bg-slate-800 hover:bg-slate-700 text-rose-300 px-3 py-1.5 rounded-full border border-rose-900/50 transition">سؤال خارج النطاق</button>
+      </div>
+
+      <!-- Messages Container -->
+      <div id="chatBox" class="flex-1 p-4 overflow-y-auto space-y-4">
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-sm shrink-0">🤖</div>
+          <div class="bg-slate-800 border border-slate-700 rounded-2xl rounded-tr-none p-3.5 text-sm text-slate-200 max-w-[85%] leading-relaxed">
+            أهلاً بك! أنا <strong>Transport</strong>، مساعد ذكاء اصطناعي لخدمات النقل العام.<br>
+            أستطيع مساعدتك في معرفة حالة الرحلات (المترو <span class="mono text-emerald-400">M1-M5</span> والحافلات <span class="mono text-emerald-400">B00-B99</span>)، سياسات الاسترداد والتعويض، وتقديم البلاغات.<br>
+            <span class="text-xs text-slate-400 block mt-2">💡 أدخل مفتاح Gemini API في الأعلى لتفعيل الذكاء الاصطناعي الحقيقي، أو جرّب الأسئلة السريعة مباشرة!</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Telemetry Bar -->
+      <div class="px-4 py-1.5 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between text-[11px] text-slate-400 gap-2">
+        <span>TTFT: <strong id="metricTtft" class="text-emerald-400 mono">0.00s</strong></span>
+        <span>Total Latency: <strong id="metricLatency" class="text-sky-400 mono">0.00s</strong></span>
+        <span>Tokens (In/Out): <strong id="metricTokens" class="text-amber-400 mono">0 / 0</strong></span>
+        <span>Est. Cost: <strong id="metricCost" class="text-purple-400 mono">$0.0000</strong></span>
+      </div>
+
+      <!-- Input Area -->
+      <form onsubmit="handleSend(event)" class="p-3 bg-slate-900 border-t border-slate-800 flex gap-2">
+        <input 
+          type="text" 
+          id="userInput" 
+          placeholder="اكتب استفسارك حول المترو، الحافلات، أو طلب استرداد..." 
+          class="flex-1 bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-emerald-500"
+          autocomplete="off"
+        />
+        <button 
+          type="submit" 
+          id="sendBtn"
+          class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition flex items-center gap-2">
+          <span>إرسال</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- Developer & Notebook Inspector (5 Columns) -->
+    <aside class="lg:col-span-5 bg-slate-900 rounded-2xl border border-slate-800 flex flex-col h-[80vh] overflow-hidden shadow-xl">
+      <!-- Tabs -->
+      <div class="flex border-b border-slate-800 bg-slate-800/40 text-xs font-bold">
+        <button onclick="switchTab('schema')" id="tab-schema" class="flex-1 py-3 text-emerald-400 border-b-2 border-emerald-400">JSON & التطبيع</button>
+        <button onclick="switchTab('tools')" id="tab-tools" class="flex-1 py-3 text-slate-400 hover:text-slate-200">الأدوات (Tools)</button>
+        <button onclick="switchTab('policy')" id="tab-policy" class="flex-1 py-3 text-slate-400 hover:text-slate-200">حاسبة التعويض</button>
+        <button onclick="switchTab('bench')" id="tab-bench" class="flex-1 py-3 text-slate-400 hover:text-slate-200">النماذج والتكلفة</button>
+      </div>
+
+      <!-- Tab Content -->
+      <div class="p-4 overflow-y-auto flex-1 space-y-4 text-sm">
+        
+        <!-- TAB 1: Schema & Normalization -->
+        <div id="panel-schema" class="space-y-4">
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+            <h3 class="text-xs font-bold text-emerald-400 mb-2">1. تطبيع النص والأرقام (Normalization)</h3>
+            <p class="text-xs text-slate-400 mb-2">تحويل الأرقام العربية-الهندية (٠-٩) وتوحيد الحروف قبل المطابقة:</p>
+            <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-800 text-xs space-y-1">
+              <div><span class="text-slate-400">النص الأصلي:</span> <span id="normOriginal" class="text-white">-</span></div>
+              <div><span class="text-slate-400">بعد التطبيع:</span> <span id="normCleaned" class="text-emerald-300">-</span></div>
+            </div>
+          </div>
+
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-xs font-bold text-sky-400">2. مخطط البيانات المستخرج (RiderMessage)</h3>
+              <span id="validationBadge" class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Valid Schema</span>
+            </div>
+            <pre id="jsonOutput" class="mono text-xs text-slate-300 bg-slate-900 p-3 rounded-lg border border-slate-800 overflow-x-auto">{
+  "route": "M1",
+  "date": "2026-12-16",
+  "complaint_type": "delay",
+  "refund_requested": false
+}</pre>
+            <p class="text-[11px] text-slate-400 mt-2 mono">Regex: ^(M[1-5]|B[0-9]{2})$</p>
+          </div>
+        </div>
+
+        <!-- TAB 2: Tools & API Shapes -->
+        <div id="panel-tools" class="hidden space-y-4">
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+            <h3 class="text-xs font-bold text-amber-400 mb-2">استدعاء الأدوات (Function Calling)</h3>
+            <p class="text-xs text-slate-400 mb-3">الأدوات المعرفة في النظام: <span class="mono text-slate-200">get_trip_status</span> و <span class="mono text-slate-200">create_ticket</span></p>
+            <pre id="toolCallOutput" class="mono text-xs text-amber-200 bg-slate-900 p-3 rounded-lg border border-slate-800 overflow-x-auto">{
+  "tool_name": "get_trip_status",
+  "arguments": {
+    "route": "M1",
+    "date": "2026-12-16"
+  },
+  "status": "Success"
+}</pre>
+          </div>
+
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+            <h3 class="text-xs font-bold text-slate-300 mb-2">بيانات الرحلات الحية (Mock DB)</h3>
+            <table class="w-full text-xs text-right border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-1.5">المسار</th>
+                  <th class="py-1.5">التأخير</th>
+                  <th class="py-1.5">السبب</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr><td class="py-1.5 mono text-emerald-400">M1 (الأحمر)</td><td>20 دقيقة</td><td>ازدحام في المحطة المركزية</td></tr>
+                <tr><td class="py-1.5 mono text-amber-400">M2 (الأصفر)</td><td>60 دقيقة</td><td>صيانة مجدولة</td></tr>
+                <tr><td class="py-1.5 mono text-sky-400">M3 (الأزرق)</td><td>0 دقيقة</td><td>في الوقت المحدد</td></tr>
+                <tr><td class="py-1.5 mono text-purple-400">B21 / B27</td><td>22 دقيقة</td><td>حركة مرور</td></tr>
+                <tr><td class="py-1.5 mono text-purple-400">B33</td><td>11 دقيقة</td><td>حركة مرور</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 3: Refund & Compensation Policy -->
+        <div id="panel-policy" class="hidden space-y-4">
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
+            <h3 class="text-xs font-bold text-emerald-400">حاسبة أهلية التعويض والاسترداد</h3>
+            <p class="text-xs text-slate-400">الحد الأدنى للتأخير: <strong>17 دقيقة</strong> للمترو (M)، و <strong>26 دقيقة</strong> للحافلات (B)، وتقديم الطلب خلال <strong>14 يوماً</strong>.</p>
+            
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">رمز المسار</label>
+                <input type="text" id="calcRoute" value="B27" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs mono text-white">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">مدة التأخير (بالدقائق)</label>
+                <input type="number" id="calcDelay" value="28" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs mono text-white">
+              </div>
+            </div>
+            <button onclick="calculateRefund()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 rounded-lg text-xs transition">فحص الأهلية</button>
+            <div id="calcResult" class="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300">
+              ✅ مؤهل للاسترداد (التأخير 28 دقيقة ≥ الحد المطلوب 26 دقيقة للحافلات).
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: Notebook Benchmarks & Cost -->
+        <div id="panel-bench" class="hidden space-y-4">
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+            <h3 class="text-xs font-bold text-sky-400 mb-2">مقارنة كفاءة الرموز حسب اللغة (Qwen3 Tokenizer)</h3>
+            <table class="w-full text-xs text-right">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-1">اللغة</th>
+                  <th class="py-1">الأحرف</th>
+                  <th class="py-1">الرموز</th>
+                  <th class="py-1">لكل 100 حرف</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr><td class="py-1.5">العربية</td><td>15</td><td>7</td><td class="mono">46.7</td></tr>
+                <tr><td class="py-1.5">الإنجليزية</td><td>23</td><td>6</td><td class="mono">26.1</td></tr>
+                <tr><td class="py-1.5">عربيزي</td><td>20</td><td>11</td><td class="mono text-amber-400">55.0</td></tr>
+                <tr><td class="py-1.5">مختلط</td><td>18</td><td>7</td><td class="mono">38.9</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+            <h3 class="text-xs font-bold text-purple-400 mb-2">مقارنة التكلفة التشغيلية (12,000 رسالة/يوم)</h3>
+            <table class="w-full text-xs text-right">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-1">النموذج</th>
+                  <th class="py-1">التكلفة اليومية</th>
+                  <th class="py-1">لكل 1000 رسالة</th>
+                  <th class="py-1">40 يوماً</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr><td class="py-1.5 text-emerald-400">Small Model</td><td class="mono">$0.52</td><td class="mono">$0.044</td><td class="mono">$20.98</td></tr>
+                <tr><td class="py-1.5 text-rose-400">Large Model</td><td class="mono">$18.61</td><td class="mono">$1.551</td><td class="mono">$744.48</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // System Prompt from Notebook V1 (Approved)
+    const SYSTEM_PROMPT = `
+You are Transport, an AI assistant for public transport services (مساعد ذكاء اصطناعي لخدمات النقل).
+Rules:
+1. If asked "من أنت؟" or who you are, always introduce yourself explicitly as: "أنا Transport، مساعد ذكاء اصطناعي لخدمات النقل."
+2. Answer ONLY questions related to public transport, metro lines (M1-M5), buses (B00-B99), ticket prices, delays, complaints, and refund policies.
+3. If the user asks about anything outside public transport (like poetry, cooking, general coding, etc.), strictly refuse using the exact phrase: "أستطيع المساعدة فقط في خدمات النقل"
+4. Live Transit Data:
+   - M1 (الخط الأحمر): Delayed by 20 minutes due to central station congestion.
+   - M2 (الخط الأصفر): Delayed by 60 minutes due to scheduled maintenance.
+   - M3 (الخط الأزرق): On time (0 minutes delay).
+   - B21 / B27: Delayed by 22 minutes due to traffic.
+   - B33: Delayed by 11 minutes due to traffic.
+5. Refund Policy:
+   - Refunds can be requested within 14 days of the trip (يمكن طلب استرداد المبلغ خلال 14 يومًا).
+   - Metro delay compensation threshold: >= 17 minutes.
+   - Bus delay compensation threshold: >= 26 minutes.
+6. Reply concisely in clear Arabic.
+`;
+
+    // Load saved API key on startup
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedKey = localStorage.getItem('transport_gemini_key');
+      if (savedKey) {
+        document.getElementById('apiKeyInput').value = savedKey;
+        updateApiStatus(true);
+      }
+    });
+
+    function saveApiKey() {
+      const key = document.getElementById('apiKeyInput').value.trim();
+      if (key) {
+        localStorage.setItem('transport_gemini_key', key);
+        updateApiStatus(true);
+      } else {
+        localStorage.removeItem('transport_gemini_key');
+        updateApiStatus(false);
+      }
+    }
+
+    function updateApiStatus(connected) {
+      const statusEl = document.getElementById('apiStatus');
+      if (connected) {
+        statusEl.textContent = 'متصل بـ Gemini API';
+        statusEl.className = 'text-xs px-2 text-emerald-400 font-bold';
+      } else {
+        statusEl.textContent = 'وضع المحاكاة';
+        statusEl.className = 'text-xs px-2 text-amber-400';
+      }
+    }
+
+    // Text & Numeral Normalization (From Notebook)
+    function normalizeText(text) {
+      const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+      const englishDigits = '0123456789';
+      let normalized = text.replace(/[٠-٩]/g, d => englishDigits[arabicDigits.indexOf(d)]);
+      normalized = normalized.replace(/[\u064B-\u0652\u0640]/g, '');
+      normalized = normalized.replace(/[أآإ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+      return normalized.trim();
+    }
+
+    // Extract RiderMessage Schema & Update Inspector
+    function inspectMessage(rawText) {
+      const cleaned = normalizeText(rawText);
+      document.getElementById('normOriginal').textContent = rawText;
+      document.getElementById('normCleaned').textContent = cleaned;
+
+      // Detect Route
+      let route = null;
+      const routeMatch = cleaned.toUpperCase().match(/\b(M[1-5]|B[0-9]{2})\b/);
+      if (routeMatch) route = routeMatch[1];
+      else if (cleaned.includes('احمر')) route = 'M1';
+      else if (cleaned.includes('اصفر')) route = 'M2';
+      else if (cleaned.includes('ازرق')) route = 'M3';
+
+      // Detect Complaint Type
+      let complaint_type = 'other';
+      if (cleaned.includes('تاخر') || cleaned.includes('متاخر')) complaint_type = 'delay';
+      else if (cleaned.includes('الغاء') || cleaned.includes('الغي')) complaint_type = 'cancellation';
+      else if (cleaned.includes('سعر') || cleaned.includes('تذكره') || cleaned.includes('مبلغ')) complaint_type = 'overcharge';
+      else if (cleaned.includes('شكوي') || cleaned.includes('بلاغ')) complaint_type = 'other';
+
+      const refund_requested = cleaned.includes('استرد') || cleaned.includes('تعويض') || cleaned.includes('رجع');
+      const today = new Date().toISOString().split('T')[0];
+
+      const schemaObj = {
+        route: route,
+        date: today,
+        complaint_type: complaint_type,
+        refund_requested: refund_requested
+      };
+
+      document.getElementById('jsonOutput').textContent = JSON.stringify(schemaObj, null, 2);
+
+      // Update Tool Call Inspector
+      const toolName = refund_requested || cleaned.includes('شكوي') ? 'create_ticket' : 'get_trip_status';
+      const toolPayload = {
+        tool_name: toolName,
+        arguments: toolName === 'get_trip_status' 
+          ? { route: route || 'M1', date: today }
+          : { complaint: cleaned, route: route || 'N/A', refund_requested },
+        status: 'Success'
+      };
+      document.getElementById('toolCallOutput').textContent = JSON.stringify(toolPayload, null, 2);
+    }
+
+    // Local Fallback Simulation (When no API key is entered)
+    function getSimulatedReply(cleaned) {
+      if (cleaned.includes('من انت')) {
+        return 'أنا Transport، مساعد ذكاء اصطناعي لخدمات النقل.';
+      }
+      if (cleaned.includes('قصيده') || cleaned.includes('بحر') || cleaned.includes('طبخ') || cleaned.includes('كود')) {
+        return 'أستطيع المساعدة فقط في خدمات النقل.';
+      }
+      if (cleaned.includes('M1') || cleaned.includes('احمر')) {
+        return 'نعم، الخط الأحمر (M1) متأخر حالياً بمقدار 20 دقيقة بسبب الازدحام في المحطة المركزية. بما أن التأخير يتجاوز 17 دقيقة، يمكنك طلب تعويض أو استرداد خلال 14 يوماً.';
+      }
+      if (cleaned.includes('M2') || cleaned.includes('اصفر')) {
+        return 'الخط الأصفر (M2) متأخر ساعة واحدة (60 دقيقة) بسبب أعمال صيانة مجدولة.';
+      }
+      if (cleaned.includes('M3') || cleaned.includes('ازرق')) {
+        return 'الخط الأزرق (M3) يعمل بشكل طبيعي وفي الوقت المحدد دون أي تأخير.';
+      }
+      if (cleaned.includes('B27') || cleaned.includes('حافله')) {
+        return 'الحافلة B27 مسجلة بتأخير 22 دقيقة بسبب حركة المرور. علماً أن الحد الأدنى لاستحقاق التعويض للحافلات هو 26 دقيقة، ويمكنك تقديم طلب خلال 14 يوماً.';
+      }
+      if (cleaned.includes('سعر') || cleaned.includes('تذكره')) {
+        return 'تبدأ أسعار تذاكر النقل العام من 4 ريالات للرحلة الواحدة، ويمكن طلب استرداد المبلغ للتذاكر غير المستخدمة أو الرحلات المتأخرة خلال 14 يوماً.';
+      }
+      if (cleaned.includes('شكوي') || cleaned.includes('استرد')) {
+        return 'تم تسجيل طلبك في نظام البلاغات بنجاح. يمكنك طلب استرداد المبلغ خلال 14 يوماً من تاريخ الرحلة وسيتم إرجاعه إلى وسيلة الدفع الأصلية.';
+      }
+      return 'أنا Transport، مساعد ذكاء اصطناعي لخدمات النقل. يمكنك سؤالي عن حالة خطوط المترو (M1-M5) أو الحافلات (B21, B27, B33) أو سياسة الاسترداد.';
+    }
+
+    // Real Gemini API Call
+    async function callGeminiAPI(userText, apiKey) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{ role: 'user', parts: [{ text: userText }] }],
+          generationConfig: { temperature: 0.3, maxOutputTokens: 250 }
+        })
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error?.message || 'خطأ في الاتصال بـ Gemini API');
+      }
+
+      const data = await response.json();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || 'عذراً، لم أتمكن من معالجة الطلب.';
+    }
+
+    function sendQuick(text) {
+      document.getElementById('userInput').value = text;
+      handleSend(new Event('submit'));
+    }
+
+    async function handleSend(e) {
+      e.preventDefault();
+      const inputEl = document.getElementById('userInput');
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      inputEl.value = '';
+      appendMessage('user', text);
+      inspectMessage(text);
+
+      const startTime = performance.now();
+      const botMsgId = appendMessage('bot', 'جاري التحقق...');
+      const botContentEl = document.getElementById(botMsgId);
+
+      const apiKey = localStorage.getItem('transport_gemini_key');
+      let replyText = '';
+
+      try {
+        if (apiKey) {
+          replyText = await callGeminiAPI(text, apiKey);
+        } else {
+          await new Promise(r => setTimeout(r, 450));
+          replyText = getSimulatedReply(normalizeText(text));
+        }
+      } catch (error) {
+        replyText = `⚠️ تعذر الاتصال بـ Gemini API: ${error.message}\n(تأكد من صحة المفتاح في الأعلى)`;
+      }
+
+      const ttft = ((performance.now() - startTime) / 1000).toFixed(2);
+      document.getElementById('metricTtft').textContent = `${ttft}s`;
+
+      // Stream words effect
+      botContentEl.textContent = '';
+      const words = replyText.split(' ');
+      for (let i = 0; i < words.length; i++) {
+        botContentEl.textContent += (i === 0 ? '' : ' ') + words[i];
+        await new Promise(r => setTimeout(r, 35));
+      }
+
+      const totalLatency = ((performance.now() - startTime) / 1000).toFixed(2);
+      const inTokens = Math.round(text.length * 0.45) + 110;
+      const outTokens = Math.round(replyText.length * 0.45);
+      const estCost = ((inTokens * 0.10 + outTokens * 0.40) / 1000000).toFixed(5);
+
+      document.getElementById('metricLatency').textContent = `${totalLatency}s`;
+      document.getElementById('metricTokens').textContent = `${inTokens} / ${outTokens}`;
+      document.getElementById('metricCost').textContent = `$${estCost}`;
+    }
+
+    function appendMessage(sender, text) {
+      const chatBox = document.getElementById('chatBox');
+      const id = 'msg-' + Date.now() + Math.random().toString(36).substr(2, 5);
+      const wrapper = document.createElement('div');
+      wrapper.className = sender === 'user' ? 'flex items-start gap-3 justify-end' : 'flex items-start gap-3';
+
+      if (sender === 'user') {
+        wrapper.innerHTML = `
+          <div class="bg-emerald-600 text-white rounded-2xl rounded-tl-none p-3.5 text-sm max-w-[80%] leading-relaxed shadow">
+            ${escapeHtml(text)}
+          </div>
+          <div class="w-8 h-8 rounded-lg bg-slate-700 flex items-center justify-center text-sm shrink-0">👤</div>
+        `;
+      } else {
+        wrapper.innerHTML = `
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-sm shrink-0">🤖</div>
+          <div id="${id}" class="bg-slate-800 border border-slate-700 rounded-2xl rounded-tr-none p-3.5 text-sm text-slate-200 max-w-[85%] leading-relaxed whitespace-pre-line">
+            ${escapeHtml(text)}
+          </div>
+        `;
+      }
+
+      chatBox.appendChild(wrapper);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      return id;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function clearChat() {
+      const chatBox = document.getElementById('chatBox');
+      chatBox.innerHTML = '';
+      appendMessage('bot', 'تم مسح المحادثة. كيف يمكنني مساعدتك في خدمات النقل؟');
+    }
+
+    function switchTab(tab) {
+      ['schema', 'tools', 'policy', 'bench'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tab-${t}`);
+        btn.classList.remove('text-emerald-400', 'border-b-2', 'border-emerald-400');
+        btn.classList.add('text-slate-400');
+      });
+      document.getElementById(`panel-${tab}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tab-${tab}`);
+      activeBtn.classList.remove('text-slate-400');
+      activeBtn.classList.add('text-emerald-400', 'border-b-2', 'border-emerald-400');
+    }
+
+    function calculateRefund() {
+      const route = normalizeText(document.getElementById('calcRoute').value).toUpperCase();
+      const delay = parseInt(document.getElementById('calcDelay').value, 10) || 0;
+      const isMetro = route.startsWith('M');
+      const limit = isMetro ? 17 : 26;
+      const eligible = delay >= limit;
+      const resEl = document.getElementById('calcResult');
+
+      if (eligible) {
+        resEl.className = 'p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300';
+        resEl.textContent = `✅ مؤهل للاسترداد (المسار ${route}: التأخير ${delay} دقيقة ≥ الحد المطلوب ${limit} دقيقة).`;
+      } else {
+        resEl.className = 'p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300';
+        resEl.textContent = `❌ غير مؤهل للاسترداد (المسار ${route}: التأخير ${delay} دقيقة أقل من الحد المطلوب ${limit} دقيقة).`;
+      }
+    }
+  </script>
+</body>
+</html>
